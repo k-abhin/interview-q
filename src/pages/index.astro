@@ -1,0 +1,43 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import FilterBar from '../components/FilterBar.astro';
+import QuestionCard from '../components/QuestionCard.astro';
+
+const all = await getCollection('questions');
+
+const questions = all
+  .map((q) => ({
+    slug: q.slug,
+    title: q.data.title,
+    category: q.data.category,
+    type: q.data.type,
+    difficulty: q.data.difficulty,
+    tags: q.data.tags,
+  }))
+  .sort((a, b) => a.title.localeCompare(b.title));
+
+const uniq = (arr: string[]) => Array.from(new Set(arr)).sort();
+const categories = uniq(questions.map((q) => q.category));
+const types = uniq(questions.map((q) => q.type));
+const difficultyOrder = ['easy', 'medium', 'hard'];
+const difficulties = uniq(questions.map((q) => q.difficulty)).sort(
+  (a, b) => difficultyOrder.indexOf(a) - difficultyOrder.indexOf(b),
+);
+const tags = uniq(questions.flatMap((q) => q.tags));
+---
+
+<Base title="InterviewQ">
+  <FilterBar
+    categories={categories}
+    types={types}
+    difficulties={difficulties}
+    tags={tags}
+  />
+
+  <section class="mt-6">
+    {questions.map((q) => <QuestionCard {...q} />)}
+  </section>
+
+  <nav id="pagination" class="pagination mt-8" aria-label="Pagination"></nav>
+</Base>

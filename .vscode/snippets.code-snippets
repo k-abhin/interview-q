@@ -1,0 +1,18 @@
+{
+  "New question": {
+    "scope": "markdown",
+    "prefix": "newq",
+    "description": "Scaffold a new interview question file",
+    "body": [
+      "---",
+      "title: ${1:Question title}",
+      "category: ${2|JavaScript,TypeScript,React,Node,System Design,Databases,Behaviour,Other|}",
+      "type: ${3|technical,behavioural,other|}",
+      "difficulty: ${4|easy,medium,hard|}",
+      "tags: [${5}]",
+      "---",
+      "",
+      "$0"
+    ]
+  }
+}

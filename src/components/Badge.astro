@@ -1,0 +1,10 @@
+---
+interface Props {
+  tone?: 'default' | 'muted';
+}
+const { tone = 'default' } = Astro.props;
+const toneClass = tone === 'muted' ? 'text-[color:var(--muted)]' : 'text-[color:var(--ink)]';
+---
+<span class={`inline-flex items-center text-xs ${toneClass}`}>
+  <slot />
+</span>

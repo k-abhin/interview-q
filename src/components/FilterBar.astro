@@ -1,0 +1,268 @@
+---
+interface Props {
+  categories: string[];
+  types: string[];
+  difficulties: string[];
+  tags: string[];
+}
+const { categories, types, difficulties, tags } = Astro.props;
+---
+
+<div class="filter-bar mt-4">
+  <div class="flex flex-wrap items-center gap-2">
+    <details class="filter-pill relative">
+      <summary class="chip" data-pill-label="category">Category ▾</summary>
+      <div class="filter-pop absolute z-10 mt-1 min-w-[10rem] p-2 border rounded bg-[color:var(--paper)]" style="border-color: var(--rule); background: var(--paper);">
+        {categories.map((c) => (
+          <label class="flex items-center gap-2 px-1 py-0.5 text-sm cursor-pointer">
+            <input type="checkbox" data-filter="category" value={c} class="accent-[color:var(--accent)]" />
+            <span>{c}</span>
+          </label>
+        ))}
+      </div>
+    </details>
+
+    <details class="filter-pill relative">
+      <summary class="chip" data-pill-label="type">Type ▾</summary>
+      <div class="filter-pop absolute z-10 mt-1 min-w-[10rem] p-2 border rounded" style="border-color: var(--rule); background: var(--paper);">
+        {types.map((t) => (
+          <label class="flex items-center gap-2 px-1 py-0.5 text-sm cursor-pointer">
+            <input type="checkbox" data-filter="type" value={t} class="accent-[color:var(--accent)]" />
+            <span>{t}</span>
+          </label>
+        ))}
+      </div>
+    </details>
+
+    <details class="filter-pill relative">
+      <summary class="chip" data-pill-label="difficulty">Difficulty ▾</summary>
+      <div class="filter-pop absolute z-10 mt-1 min-w-[10rem] p-2 border rounded" style="border-color: var(--rule); background: var(--paper);">
+        {difficulties.map((d) => (
+          <label class="flex items-center gap-2 px-1 py-0.5 text-sm cursor-pointer">
+            <input type="checkbox" data-filter="difficulty" value={d} class="accent-[color:var(--accent)]" />
+            <span>{d}</span>
+          </label>
+        ))}
+      </div>
+    </details>
+
+    {tags.length > 0 && (
+      <details class="filter-pill relative">
+        <summary class="chip" data-pill-label="tags">Tags ▾</summary>
+        <div class="filter-pop absolute z-10 mt-1 min-w-[10rem] max-h-64 overflow-auto p-2 border rounded" style="border-color: var(--rule); background: var(--paper);">
+          {tags.map((t) => (
+            <label class="flex items-center gap-2 px-1 py-0.5 text-sm cursor-pointer">
+              <input type="checkbox" data-filter="tags" value={t} class="accent-[color:var(--accent)]" />
+              <span>{t}</span>
+            </label>
+          ))}
+        </div>
+      </details>
+    )}
+
+    <button id="filter-clear" class="chip hidden" type="button">Clear all</button>
+  </div>
+
+  <div id="active-chips" class="mt-3 flex flex-wrap gap-1.5"></div>
+  <p id="filter-empty" class="hidden mt-6 text-sm text-[color:var(--muted)]">No questions match the active filters.</p>
+</div>
+
+<script>
+  type FilterKey = 'category' | 'type' | 'difficulty' | 'tags';
+  const KEYS: FilterKey[] = ['category', 'type', 'difficulty', 'tags'];
+  const PAGE_SIZE = 10;
+
+  const state: Record<FilterKey, Set<string>> = {
+    category: new Set(),
+    type: new Set(),
+    difficulty: new Set(),
+    tags: new Set(),
+  };
+  let currentPage = 1;
+
+  function readUrl() {
+    const params = new URLSearchParams(window.location.search);
+    for (const key of KEYS) {
+      const v = params.get(key);
+      state[key] = new Set(v ? v.split(',').filter(Boolean) : []);
+    }
+    const p = parseInt(params.get('page') || '1', 10);
+    currentPage = Number.isFinite(p) && p > 0 ? p : 1;
+  }
+
+  function writeUrl() {
+    const params = new URLSearchParams();
+    for (const key of KEYS) {
+      if (state[key].size > 0) params.set(key, Array.from(state[key]).join(','));
+    }
+    if (currentPage > 1) params.set('page', String(currentPage));
+    const qs = params.toString();
+    const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState({}, '', url);
+  }
+
+  function syncCheckboxes() {
+    document.querySelectorAll<HTMLInputElement>('input[data-filter]').forEach((input) => {
+      const key = input.dataset.filter as FilterKey;
+      input.checked = state[key].has(input.value);
+    });
+  }
+
+  function cardMatches(card: HTMLElement): boolean {
+    const catOk = state.category.size === 0 || state.category.has(card.dataset.category || '');
+    const typeOk = state.type.size === 0 || state.type.has(card.dataset.type || '');
+    const diffOk = state.difficulty.size === 0 || state.difficulty.has(card.dataset.difficulty || '');
+    const cardTags = (card.dataset.tags || '').split(',').filter(Boolean);
+    const tagOk = state.tags.size === 0 || cardTags.some((t) => state.tags.has(t));
+    return catOk && typeOk && diffOk && tagOk;
+  }
+
+  function applyFilters() {
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-question]'));
+    const visible = cards.filter(cardMatches);
+    const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const end = start + PAGE_SIZE;
+
+    cards.forEach((c) => c.classList.add('hidden'));
+    visible.slice(start, end).forEach((c) => c.classList.remove('hidden'));
+
+    document.getElementById('filter-empty')?.classList.toggle('hidden', visible.length !== 0);
+    renderPagination(totalPages, visible.length);
+  }
+
+  function computePageRange(current: number, total: number): (number | '…')[] {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const out: (number | '…')[] = [1];
+    if (current > 3) out.push('…');
+    const s = Math.max(2, current - 1);
+    const e = Math.min(total - 1, current + 1);
+    for (let i = s; i <= e; i++) out.push(i);
+    if (current < total - 2) out.push('…');
+    out.push(total);
+    return out;
+  }
+
+  function goToPage(p: number) {
+    currentPage = p;
+    writeUrl();
+    applyFilters();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderPagination(totalPages: number, totalCount: number) {
+    const host = document.getElementById('pagination');
+    if (!host) return;
+    host.innerHTML = '';
+    if (totalPages <= 1) return;
+
+    const info = document.createElement('div');
+    info.className = 'pagination-info';
+    info.textContent = `Page ${currentPage} of ${totalPages} · ${totalCount} question${totalCount === 1 ? '' : 's'}`;
+
+    const nav = document.createElement('div');
+    nav.className = 'pagination-nav';
+
+    const mkBtn = (label: string, disabled: boolean, onClick: () => void, active = false) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (active ? ' chip-active' : '');
+      b.textContent = label;
+      b.disabled = disabled;
+      if (!disabled) b.addEventListener('click', onClick);
+      return b;
+    };
+
+    nav.appendChild(mkBtn('← Prev', currentPage === 1, () => goToPage(currentPage - 1)));
+
+    const pageList = document.createElement('div');
+    pageList.className = 'pagination-pages';
+    computePageRange(currentPage, totalPages).forEach((p) => {
+      if (p === '…') {
+        const span = document.createElement('span');
+        span.className = 'pagination-ellipsis';
+        span.textContent = '…';
+        pageList.appendChild(span);
+      } else {
+        pageList.appendChild(mkBtn(String(p), false, () => goToPage(p), p === currentPage));
+      }
+    });
+    nav.appendChild(pageList);
+
+    nav.appendChild(mkBtn('Next →', currentPage === totalPages, () => goToPage(currentPage + 1)));
+
+    host.appendChild(info);
+    host.appendChild(nav);
+  }
+
+  function renderChips() {
+    const host = document.getElementById('active-chips');
+    const clearBtn = document.getElementById('filter-clear');
+    if (!host || !clearBtn) return;
+    host.innerHTML = '';
+    let total = 0;
+    for (const key of KEYS) {
+      for (const value of state[key]) {
+        total++;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip chip-active';
+        chip.innerHTML = `<span>${value}</span><span aria-hidden="true">×</span>`;
+        chip.setAttribute('aria-label', `Remove filter ${value}`);
+        chip.addEventListener('click', () => {
+          state[key].delete(value);
+          currentPage = 1;
+          syncCheckboxes();
+          writeUrl();
+          applyFilters();
+          renderChips();
+        });
+        host.appendChild(chip);
+      }
+    }
+    clearBtn.classList.toggle('hidden', total === 0);
+  }
+
+  function init() {
+    readUrl();
+    syncCheckboxes();
+    applyFilters();
+    renderChips();
+
+    document.querySelectorAll<HTMLInputElement>('input[data-filter]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const key = input.dataset.filter as FilterKey;
+        if (input.checked) state[key].add(input.value);
+        else state[key].delete(input.value);
+        currentPage = 1;
+        writeUrl();
+        applyFilters();
+        renderChips();
+      });
+    });
+
+    document.getElementById('filter-clear')?.addEventListener('click', () => {
+      for (const key of KEYS) state[key].clear();
+      currentPage = 1;
+      syncCheckboxes();
+      writeUrl();
+      applyFilters();
+      renderChips();
+    });
+
+    document.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      document.querySelectorAll<HTMLDetailsElement>('details.filter-pill').forEach((d) => {
+        if (!d.contains(target)) d.open = false;
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+</script>
